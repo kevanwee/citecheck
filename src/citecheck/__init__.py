@@ -2,6 +2,7 @@
 
 Deterministic core:
     extract_citations(text)      -> list[Citation]   regex-based, no model
+    unrecognised(text)           -> list[str]        looks like a citation, not extracted
     Resolver implementations     -> Resolution       manifest (offline) or HTTP (opt-in)
     build_report(...)            -> Report           markdown/JSON + exit code
 
@@ -10,7 +11,7 @@ the source text and a reader. That step is specified in SKILL.md and is performe
 assistant, never by this library.
 """
 
-from .extract import Citation, CitationKind, extract_citations
+from .extract import Citation, CitationKind, extract_citations, unrecognised
 from .report import Report, build_report
 from .resolve import (
     CompositeResolver,
@@ -24,6 +25,7 @@ __all__ = [
     "Citation",
     "CitationKind",
     "extract_citations",
+    "unrecognised",
     "Resolver",
     "Resolution",
     "Status",

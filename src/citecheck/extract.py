@@ -7,13 +7,25 @@ from enum import StrEnum
 
 from pydantic import BaseModel
 
-from .patterns import CASE_PATTERNS, SENTENCE_BOUNDARY, STATUTE_PATTERNS
+from .patterns import (
+    ACT_NAME,
+    CASE_PATTERNS,
+    LOOKS_LIKE_CITATION,
+    NOT_AN_ACT,
+    SENTENCE_BOUNDARY,
+    SG_ABBREVIATIONS,
+    SG_RULE,
+    SG_STATUTE_ABBR,
+    SG_STATUTE_NO_YEAR,
+    STATUTE_PATTERNS,
+)
 
 
 class CitationKind(StrEnum):
     CASE_NEUTRAL = "case_neutral"
     CASE_REPORT = "case_report"
     STATUTE = "statute"
+    RULE = "rule"
 
 
 class Citation(BaseModel):
@@ -77,18 +89,63 @@ def _case_key(raw: str, court: str, year: str, number: str, volume: str | None) 
     return f"{open_}{year}{close} {court} {number}"
 
 
+def _the_year(name: str, text: str) -> str | None:
+    """The year the draft gives for `name` ("Companies Act", "Rules of Court"), if only one."""
+    pattern = r"\s+".join(map(re.escape, name.split())) + r"\s+(\d{4})\b"
+    years = set(re.findall(pattern, text))
+    return years.pop() if len(years) == 1 else None
+
+
+def _act_for(abbr: str, year: str | None, text: str) -> str | None:
+    """What an abbreviation stands for: the draft's own definition first, then the short list."""
+    quotes = "[\"'\u2018\u2019\u201c\u201d]*"
+    defined = re.search(
+        rf"({ACT_NAME})\s+(\d{{4}})\s*\(\s*(?:the\s+)?{quotes}{abbr}{quotes}\s*\)", text)
+    if defined:
+        # "Under the Personal Data Protection Act": drop what comes before the name itself
+        name = re.sub(r"^(?:The\s+|.*\sthe\s+)", "", _norm_ws(defined[1]))
+        act = f"{name} {defined[2]}"
+    else:
+        act = SG_ABBREVIATIONS.get(abbr)
+    return act if act and (year is None or act.endswith(year)) else None
+
+
 def extract_citations(text: str) -> list[Citation]:
     """Return deduplicated citations in order of first appearance."""
     found: dict[str, Citation] = {}
-    order: list[str] = []
-
-    def add(c: Citation) -> None:
+    for c in sorted(_all_citations(text), key=lambda c: c.start):
         if c.key in found:
             found[c.key].occurrences += 1
             # Keep the first pinpoint seen; record that others exist via occurrences.
-            return
-        found[c.key] = c
-        order.append(c.key)
+        else:
+            found[c.key] = c
+    return list(found.values())
+
+
+def unrecognised(text: str) -> list[str]:
+    """Text that looks like a citation but was not extracted, in order. These were NOT checked."""
+    known = [(c.start, c.end) for c in _all_citations(text)]
+    hits: dict[int, tuple[int, str]] = {}
+    for pattern in LOOKS_LIKE_CITATION:
+        for m in pattern.finditer(text):
+            if m.groupdict().get("abbr") in NOT_AN_ACT:
+                continue
+            if any(m.start() < end and start < m.end() for start, end in known):
+                continue
+            if m.end() > hits.get(m.start(), (0, ""))[0]:
+                hits[m.start()] = (m.end(), _norm_ws(m.group(0)))
+    out, reached = [], 0
+    for start, (end, raw) in sorted(hits.items()):
+        if start >= reached:
+            reached = end
+            out.append(raw)
+    return list(dict.fromkeys(out))
+
+
+def _all_citations(text: str) -> list[Citation]:
+    """Every recognised citation, repeats included."""
+    out: list[Citation] = []
+    add = out.append
 
     for jurisdiction, kind, pattern in CASE_PATTERNS:
         for m in pattern.finditer(text):
@@ -128,4 +185,21 @@ def extract_citations(text: str) -> list[Citation]:
                 context=_sentence_around(text, m.start(), m.end()),
             ))
 
-    return sorted((found[k] for k in order), key=lambda c: c.start)
+    def add_provision(m: re.Match[str], kind: CitationKind, act: str, key: str, number: str):
+        add(Citation(kind=kind, jurisdiction="SG", raw=_norm_ws(m.group(0)), key=key,
+                     year=int(act[-4:]), court=act, number=number, start=m.start(), end=m.end(),
+                     context=_sentence_around(text, m.start(), m.end())))
+
+    for m in SG_STATUTE_NO_YEAR.finditer(text):
+        if year := _the_year(_norm_ws(m["name"]), text):
+            act, section = f"{_norm_ws(m['name'])} {year}", _norm_ws(m["section"])
+            add_provision(m, CitationKind.STATUTE, act, f"{act} s {section}", section)
+    for m in SG_STATUTE_ABBR.finditer(text):
+        if act := _act_for(m["abbr"], m["year"], text):
+            section = _norm_ws(m["section"])
+            add_provision(m, CitationKind.STATUTE, act, f"{act} s {section}", section)
+    for m in SG_RULE.finditer(text):
+        if year := m["year"] or m["rev"] or _the_year("Rules of Court", text):
+            act, number = f"Rules of Court {year}", f"O {m['order']} r {m['rule']}"
+            add_provision(m, CitationKind.RULE, act, f"{act} {number}", number)
+    return out

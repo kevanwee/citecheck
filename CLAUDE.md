@@ -13,7 +13,8 @@ two absolute.**
 
 1. **Extraction is regex, not a model.** `extract.py` and `patterns.py` never call a model
    and never make a network request. If a citation format is missed, add a pattern with
-   tests. Do not "fall back to asking the LLM".
+   tests. Do not "fall back to asking the LLM". Whatever looks like a citation but matches no
+   pattern is listed as not recognised (`unrecognised`), never dropped.
 2. **Existence is binary evidence, never inference.** A resolver returns EXISTS only on a
    positive match (manifest entry, or an HTTP 200 whose URL still carries the identifier).
    Anything less is AMBIGUOUS or UNCHECKED. Never map "probably exists" to EXISTS.
@@ -33,9 +34,11 @@ src/citecheck/
   patterns.py            regexes by jurisdiction; every pattern has +/- tests
   extract.py             Citation model, dedupe, sentence context, url_hint
   resolve.py             Resolver protocol; Manifest (offline), HttpExistence (opt-in), Composite
+  sample.py              the demo draft, printed by `citecheck --sample`; not a file, so that an
+                         assistant cannot mistake it for the user's draft
   report.py              Report, markdown/JSON, exit-code policy
   cli.py                 argparse front-end; .docx reading lives here (optional dep)
-examples/                a draft with one fabricated citation + a manifest that catches it
+examples/                a manifest that catches the sample draft's fabricated citation
 tests/
 ```
 
@@ -44,7 +47,7 @@ tests/
 - Every regex pattern has at least one positive and one negative test. A pattern PR
   without a negative test is incomplete: the negatives are what keep the report free of
   noise, and noisy reports get ignored.
-- `examples/draft.md` must always contain exactly one fabricated citation and the CLI test
+- The sample draft (`sample.py`) must always contain exactly one fabricated citation and the CLI test
   must always catch it. That example is the repo's smoke test and its demo.
 - `python -m pytest` and `ruff check src tests` before every commit.
 

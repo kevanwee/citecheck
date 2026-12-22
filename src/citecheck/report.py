@@ -22,6 +22,7 @@ class Row:
 class Report:
     rows: list[Row] = field(default_factory=list)
     strict: bool = False
+    unrecognised: list[str] = field(default_factory=list)
 
     def counts(self) -> dict[str, int]:
         out = {s.value: 0 for s in Status}
@@ -34,7 +35,8 @@ class Report:
         c = self.counts()
         if c[Status.NOT_FOUND.value]:
             return EXIT_NOT_FOUND
-        if self.strict and (c[Status.UNCHECKED.value] or c[Status.AMBIGUOUS.value]):
+        if self.strict and (c[Status.UNCHECKED.value] or c[Status.AMBIGUOUS.value]
+                            or self.unrecognised):
             return EXIT_STRICT_UNRESOLVED
         return EXIT_OK
 
@@ -71,6 +73,11 @@ class Report:
         if notes:
             lines += ["", "## Notes", ""]
             lines += [f"- {r.citation.key}: {r.resolution.note}" for r in notes]
+        if self.unrecognised:
+            lines += ["", "## Not recognised, so NOT checked", "",
+                      "These look like citations but are not in a form this tool reads. "
+                      "Check each one by hand.", ""]
+            lines += [f"- {u}" for u in self.unrecognised]
         lines += [
             "",
             "## Next step",
@@ -85,6 +92,7 @@ class Report:
             "summary": self.counts(),
             "strict": self.strict,
             "exit_code": self.exit_code,
+            "unrecognised": self.unrecognised,
             "citations": [
                 {
                     **r.citation.model_dump(mode="json"),
@@ -101,5 +109,7 @@ class Report:
         }
 
 
-def build_report(citations: list[Citation], resolver, *, strict: bool = False) -> Report:
-    return Report(rows=[Row(c, resolver.resolve(c)) for c in citations], strict=strict)
+def build_report(citations: list[Citation], resolver, *, strict: bool = False,
+                 unrecognised: list[str] | None = None) -> Report:
+    return Report(rows=[Row(c, resolver.resolve(c)) for c in citations], strict=strict,
+                  unrecognised=unrecognised or [])
