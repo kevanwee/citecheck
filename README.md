@@ -33,7 +33,7 @@ law. None of them take a finished draft and audit it. This is the auditor.
 
 | Step | Where | How |
 |---|---|---|
-| 1. Extract | library | Regex patterns for SG (neutral, SLR, statutes), UK (neutral, reports), AU (neutral, reports). Deduplicated, with pinpoints and the sentence each sits in. |
+| 1. Extract | library | Regex patterns for SG (neutral, SLR, statutes, Rules of Court), UK (neutral, reports), AU (neutral, reports). Deduplicated, with pinpoints and the sentence each sits in. Anything else that looks like a citation is listed as "not recognised, so NOT checked". |
 | 2. Resolve | library | Offline by default via a JSON manifest (bundle index, firm library). Opt-in HTTP existence check against canonical URLs. |
 | 3. Verify proposition | skill | The assistant reads the authority and classifies: SUPPORTS / OVERSTATES / DOES_NOT_ADDRESS / CONTRADICTS / CANNOT_VERIFY, with quotations. |
 | 4. Currency | skill | Reversed / overruled / doubted, to the extent available tools allow; explicit about limits. |
@@ -46,12 +46,20 @@ pip install -e ".[dev]"     # library, CLI, tests
 pip install -e ".[docx]"    # adds .docx reading (paragraphs, tables, footnotes)
 ```
 
-As a Claude skill: clone this repo into `.claude/skills/citecheck/` (project) or
-`~/.claude/skills/citecheck/` (user). `SKILL.md` at the repo root is the skill.
+As a Claude skill, install the tool, then copy `SKILL.md` alone into
+`.claude/skills/citecheck/` (project) or `~/.claude/skills/citecheck/` (user):
+
+```bash
+pip install "citecheck[docx] @ git+https://github.com/kevanwee/citecheck.git"
+```
+
+Do not clone the whole repo into a skills folder. Extra files there can crowd your own documents
+out of the assistant's file listing.
 
 ## CLI
 
 ```bash
+citecheck --sample > draft.md                     # a demo draft with one fabricated citation
 citecheck draft.md --extract-only                 # list citations, nothing else
 citecheck draft.md -m manifest.json               # resolve against a manifest
 citecheck draft.md -m a.json -m b.json --online   # several manifests + HTTP check
@@ -60,7 +68,8 @@ citecheck draft.md -m manifest.json --json        # machine-readable
 ```
 
 Exit codes: `0` clean, `1` at least one citation NOT FOUND, `2` (strict only) at least one
-citation unchecked or ambiguous.
+citation unchecked or ambiguous, or text that looks like a citation but was not recognised.
+A draft inside a skills folder is refused, also with exit code `2`.
 
 ## Manifest format
 
@@ -112,8 +121,11 @@ at.** It is off by default for that reason.
 - It does not extract citations from scanned PDFs. OCR first.
 - It does not parse "ibid", "supra" or short-form case names. Those resolve to a full
   citation elsewhere in the draft, which *is* extracted.
-- Regexes are conservative. A citation format not in `patterns.py` is silently missed; add
-  it with a positive and a negative test.
+- Regexes are conservative. A citation in a form `patterns.py` does not know is listed as not
+  recognised and is not checked. That list is a safety net, not a guarantee: a form that does not
+  look like a citation to it either is still missed. Add forms with a positive and a negative test.
+- An Act or court rule cited without its year is resolved only if the draft gives one year for it
+  elsewhere, or for a few common Singapore abbreviations (CPFTA, IRDA, PDPA, SCJA, UCTA).
 
 ## Related projects
 

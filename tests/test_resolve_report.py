@@ -1,6 +1,8 @@
 import json
 from pathlib import Path
 
+import pytest
+
 from citecheck import (
     CompositeResolver,
     ManifestResolver,
@@ -11,6 +13,7 @@ from citecheck import (
 )
 from citecheck.cli import main
 from citecheck.report import EXIT_NOT_FOUND, EXIT_OK, EXIT_STRICT_UNRESOLVED
+from citecheck.sample import SAMPLE_DRAFT
 
 EXAMPLES = Path(__file__).resolve().parent.parent / "examples"
 
@@ -56,8 +59,15 @@ def test_markdown_flags_not_found():
     assert "[2024] SGHC 987 at [44]" in text
 
 
-def test_cli_on_example_draft(capsys):
-    rc = main([str(EXAMPLES / "draft.md"), "-m", str(EXAMPLES / "manifest.json"), "--json"])
+@pytest.fixture
+def draft(tmp_path):
+    path = tmp_path / "draft.md"
+    path.write_text(SAMPLE_DRAFT, encoding="utf-8")
+    return str(path)
+
+
+def test_cli_on_example_draft(draft, capsys):
+    rc = main([draft, "-m", str(EXAMPLES / "manifest.json"), "--json"])
     assert rc == EXIT_NOT_FOUND  # the fabricated [2024] SGHC 987
     out = json.loads(capsys.readouterr().out)
     assert out["summary"]["not_found"] == 1
@@ -67,7 +77,37 @@ def test_cli_on_example_draft(capsys):
     assert "Supreme Court of Judicature Act 1969 s 18(2)" in keys
 
 
-def test_cli_extract_only(capsys):
-    assert main([str(EXAMPLES / "draft.md"), "--extract-only"]) == 0
+def test_cli_extract_only(draft, capsys):
+    assert main([draft, "--extract-only"]) == 0
     out = capsys.readouterr().out
     assert "[2013] SGCA 43\tcase_neutral\tSG\tx2" in out
+
+
+def test_unrecognised_citations_are_reported_and_fail_strict_mode(tmp_path, capsys):
+    path = tmp_path / "d.md"
+    path.write_text("See [2019] 2 MLJ 115.", encoding="utf-8")
+    assert main([str(path)]) == EXIT_OK
+    assert "NOT checked" in (out := capsys.readouterr().out) and "- [2019] 2 MLJ 115" in out
+    assert main([str(path), "--strict"]) == EXIT_STRICT_UNRESOLVED
+    capsys.readouterr()
+    assert main([str(path), "--extract-only"]) == 0
+    assert "NOT RECOGNISED, NOT CHECKED\t[2019] 2 MLJ 115" in capsys.readouterr().out
+
+
+def test_sample_is_printed_and_no_draft_ships_as_a_file(capsys):
+    with pytest.raises(SystemExit) as done:
+        main(["--sample"])
+    assert done.value.code == 0
+    assert capsys.readouterr().out.startswith("SYNTHETIC SAMPLE")
+    assert not [p for p in EXAMPLES.iterdir() if p.suffix in (".md", ".txt", ".docx")]
+
+
+@pytest.mark.parametrize("home", [".claude", ".agents", ".codex"])
+def test_a_draft_inside_an_installed_skill_is_refused(tmp_path, capsys, home):
+    folder = tmp_path / home / "skills" / "x"
+    folder.mkdir(parents=True)
+    (folder / "draft.md").write_text(SAMPLE_DRAFT, encoding="utf-8")
+    with pytest.raises(SystemExit) as stopped:
+        main([str(folder / "draft.md")])
+    assert stopped.value.code == 2
+    assert "installed skill" in capsys.readouterr().err

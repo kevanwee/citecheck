@@ -9,6 +9,15 @@ You are auditing a draft for citation integrity. The failure mode you exist to p
 a fabricated or misdescribed authority reaching a court or a client. Be adversarial: your
 job is to find the problem, not to reassure the author.
 
+## Before you start
+
+- Audit only the draft the user gave you or named. List the user's own folder to find it. Never
+  use a file from a skills folder (`.claude/skills/` and similar): that is not their document. If
+  you cannot find the draft, ask.
+- Run `citecheck` straight away; it is usually installed already. Only if the command is not found,
+  install it: `pip install "citecheck[docx] @ git+https://github.com/kevanwee/citecheck.git"`. If
+  that is not possible, say the tool did not run and that the citation list was made by reading.
+
 ## Workflow
 
 ### Step 1: Extract (deterministic; run the tool, do not eyeball)
@@ -20,6 +29,11 @@ citecheck <draft> --extract-only
 This lists every unique citation with its kind and jurisdiction. If the draft is `.docx`,
 the tool also reads footnotes. Never skip this step in favour of reading the draft yourself:
 regex does not get bored on page 40.
+
+Lines marked `NOT RECOGNISED, NOT CHECKED` look like citations but are in a form the tool does
+not know, such as a Code, regulations, a foreign report series, or an Act or court rule cited
+without its year. Take each one through steps 2 to 5 by hand, and give each its own row in the
+final table. The list is not exhaustive: "ibid", "supra" and short case names are not on it.
 
 ### Step 2: Resolve existence
 
@@ -59,6 +73,8 @@ in. For each one:
 
 3. For statutes: confirm the section exists, is in force at the relevant date, and says
    what the draft says. Note any amendment since the date the draft appears to assume.
+   Singapore Acts are now cited by year ("Unfair Contract Terms Act 1977"), since the 2020
+   Revised Edition; "Cap 396" is the older form. Do not tell the author to change to it.
 
 Quote the operative words of the authority for every verdict other than `SUPPORTS`. A
 verdict without a quotation is an opinion, not a check.

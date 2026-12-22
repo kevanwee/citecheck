@@ -7,9 +7,10 @@ import json
 import sys
 from pathlib import Path
 
-from .extract import extract_citations
+from .extract import extract_citations, unrecognised
 from .report import build_report
 from .resolve import CompositeResolver, HttpExistenceResolver, ManifestResolver
+from .sample import SAMPLE_DRAFT
 
 
 def read_text(path: Path) -> str:
@@ -37,6 +38,18 @@ def read_text(path: Path) -> str:
     return path.read_text(encoding="utf-8")
 
 
+class _Sample(argparse.Action):
+    def __call__(self, parser, *_):
+        print(SAMPLE_DRAFT, end="")
+        parser.exit()
+
+
+def _in_installed_skill(path: Path) -> bool:
+    parts = [p.lower() for p in path.resolve().parts]
+    return any(a in (".claude", ".agents", ".codex") and b == "skills"
+               for a, b in zip(parts, parts[1:], strict=False))
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="citecheck",
                                 description="Verify that every authority cited in a draft exists.")
@@ -49,20 +62,29 @@ def main(argv: list[str] | None = None) -> int:
                    help="fail if any citation is unchecked or ambiguous")
     p.add_argument("--json", action="store_true")
     p.add_argument("--extract-only", action="store_true", help="list citations, no resolution")
+    p.add_argument("--sample", action=_Sample, nargs=0,
+                   help="print a synthetic draft to try the tool on, and exit")
+    # Windows consoles and redirected files default to a legacy code page.
+    sys.stdout.reconfigure(encoding="utf-8")
     args = p.parse_args(argv)
+    if _in_installed_skill(args.draft):
+        p.error(f"{args.draft} is inside an installed skill, so it is not the user's draft")
 
     text = read_text(args.draft)
-    citations = extract_citations(text)
+    citations, missed = extract_citations(text), unrecognised(text)
 
     if args.extract_only:
         for c in citations:
             print(f"{c.key}\t{c.kind.value}\t{c.jurisdiction}\tx{c.occurrences}")
+        for u in missed:
+            print(f"NOT RECOGNISED, NOT CHECKED\t{u}")
         return 0
 
     resolvers = [ManifestResolver(m) for m in args.manifest]
     if args.online:
         resolvers.append(HttpExistenceResolver())
-    report = build_report(citations, CompositeResolver(resolvers), strict=args.strict)
+    report = build_report(citations, CompositeResolver(resolvers), strict=args.strict,
+                          unrecognised=missed)
 
     print(json.dumps(report.to_dict(), indent=2) if args.json else report.to_markdown())
     return report.exit_code

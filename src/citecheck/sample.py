@@ -1,3 +1,12 @@
+"""A synthetic draft with exactly one fabricated citation, for tests and `citecheck --sample`.
+
+It is kept here, not as a document file, because an assistant looking for "the draft" can pick up
+a sample from an installed skill and check that instead of the user's document.
+"""
+
+SAMPLE_DRAFT = """\
+SYNTHETIC SAMPLE for testing citecheck. One citation is fabricated on purpose.
+
 # Submissions on implied terms
 
 The test for implying a term in fact is the three-step framework set out in *Sembcorp Marine
@@ -17,3 +26,4 @@ The court's power to grant relief is found in s 18(2) of the Supreme Court of Ju
 computation of months, and ss 6(1) and 24A of the Limitation Act 1959.
 
 The Sembcorp framework ([2013] SGCA 43) remains good law.
+"""
