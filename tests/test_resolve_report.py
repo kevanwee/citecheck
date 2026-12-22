@@ -111,3 +111,9 @@ def test_a_draft_inside_an_installed_skill_is_refused(tmp_path, capsys, home):
         main([str(folder / "draft.md")])
     assert stopped.value.code == 2
     assert "installed skill" in capsys.readouterr().err
+
+
+def test_version_flag(capsys):
+    with pytest.raises(SystemExit) as e:
+        main(["--version"])
+    assert e.value.code == 0 and "citecheck" in capsys.readouterr().out

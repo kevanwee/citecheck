@@ -7,6 +7,7 @@ import json
 import sys
 from pathlib import Path
 
+from . import __version__
 from .extract import extract_citations, unrecognised
 from .report import build_report
 from .resolve import CompositeResolver, HttpExistenceResolver, ManifestResolver
@@ -53,6 +54,7 @@ def _in_installed_skill(path: Path) -> bool:
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(prog="citecheck",
                                 description="Verify that every authority cited in a draft exists.")
+    p.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     p.add_argument("draft", type=Path)
     p.add_argument("--manifest", "-m", type=Path, action="append", default=[],
                    help="JSON manifest of known authorities (repeatable)")
