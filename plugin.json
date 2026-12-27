@@ -1,0 +1,10 @@
+{
+  "name": "citecheck",
+  "description": "Extract every citation, confirm it exists and test the proposition it is cited for.",
+  "author": {
+    "name": "Kevan Wee"
+  },
+  "repository": "https://github.com/kevanwee/citecheck",
+  "license": "MIT",
+  "skills": "./"
+}
