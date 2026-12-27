@@ -3,6 +3,8 @@
 Find every authority cited in a draft. Prove each one exists. Then check it says what the
 draft says it says.
 
+Part of [somnoire](https://github.com/kevanwee/somnoire), a stack of skills for legal professionals.
+
 The first two steps are a deterministic library and CLI. The third is a Claude skill that
 uses whatever retrieval tools are in the session. The split is deliberate: regexes do not
 hallucinate, and models should not be trusted to extract citations from page 40 of a brief.
